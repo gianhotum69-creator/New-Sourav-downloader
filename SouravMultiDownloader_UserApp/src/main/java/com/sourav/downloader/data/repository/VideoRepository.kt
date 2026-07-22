@@ -1,0 +1,109 @@
+package com.sourav.downloader.data.repository
+
+import com.sourav.downloader.data.model.ApiResponse
+import com.sourav.downloader.data.model.MediaItem
+import com.sourav.downloader.data.model.VideoMetadata
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.GET
+import retrofit2.http.Query
+import java.net.URLEncoder
+
+interface VercelApiService {
+    @GET("api/video/download")
+    suspend fun downloadVideo(
+        @Query(value = "url", encoded = true) encodedUrl: String
+    ): ApiResponse
+}
+
+class VideoRepository {
+
+    private val api: VercelApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://r-gengpt-api.vercel.app/")
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(VercelApiService::class.java)
+    }
+
+    suspend fun fetchVideoMetadata(videoUrl: String): Result<VideoMetadata> =
+        withContext(Dispatchers.IO) {
+            try {
+                val encodedUrl = URLEncoder.encode(videoUrl.trim(), "UTF-8")
+                val response = api.downloadVideo(encodedUrl)
+
+                val data = response.data
+                    ?: return@withContext Result.failure(Exception("No data returned from API"))
+
+                val medias: List<MediaItem> = data.medias?.filter {
+                    !it.url.isNullOrEmpty()
+                } ?: emptyList()
+
+                if (medias.isEmpty()) {
+                    return@withContext Result.failure(Exception("No downloadable formats found"))
+                }
+
+                val metadata = VideoMetadata(
+                    id = System.currentTimeMillis().toString(),
+                    platform = detectPlatform(videoUrl),
+                    title = data.title?.ifEmpty { "Video from ${detectPlatform(videoUrl)}" }
+                        ?: "Video from ${detectPlatform(videoUrl)}",
+                    thumbnailUrl = data.thumbnail ?: "",
+                    durationSeconds = parseDuration(data.duration),
+                    medias = medias
+                )
+
+                Result.success(metadata)
+            } catch (e: Exception) {
+                Result.failure(Exception(formatError(e)))
+            }
+        }
+
+    private fun parseDuration(durationStr: String?): Int {
+        if (durationStr.isNullOrEmpty()) return 0
+        return try {
+            val parts = durationStr.split(":").map { it.trim().toInt() }
+            when (parts.size) {
+                2 -> parts[0] * 60 + parts[1]
+                3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+                1 -> parts[0]
+                else -> 0
+            }
+        } catch (_: Exception) {
+            durationStr.filter { it.isDigit() }.toIntOrNull() ?: 0
+        }
+    }
+
+    private fun formatError(e: Exception): String {
+        val msg = e.message ?: "Unknown error"
+        return when {
+            msg.contains("Unable to resolve host") -> "No internet connection"
+            msg.contains("timeout") -> "Request timed out. Try again."
+            msg.contains("404") -> "Video not found or link expired"
+            msg.contains("403") -> "Access denied. Link may be private."
+            else -> "Failed to fetch video: $msg"
+        }
+    }
+
+    fun detectPlatform(url: String): String {
+        val lower = url.lowercase()
+        return when {
+            lower.contains("instagram.com") || lower.contains("instagr.am") -> "Instagram"
+            lower.contains("youtube.com") || lower.contains("youtu.be") -> "YouTube"
+            lower.contains("facebook.com") || lower.contains("fb.watch") || lower.contains("fb.com") -> "Facebook"
+            lower.contains("tiktok.com") -> "TikTok"
+            lower.contains("twitter.com") || lower.contains("x.com") -> "Twitter/X"
+            else -> "Social Media"
+        }
+    }
+
+    fun isSupportedUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains("instagram.com") || lower.contains("instagr.am") ||
+                lower.contains("youtube.com") || lower.contains("youtu.be") ||
+                lower.contains("facebook.com") || lower.contains("fb.watch") ||
+                lower.contains("fb.com")
+    }
+}

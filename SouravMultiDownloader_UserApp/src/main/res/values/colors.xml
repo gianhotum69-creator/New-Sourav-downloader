@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="primary">#FF6366F1</color>
+    <color name="accent">#FFEC4899</color>
+    <color name="surface_dark">#FF0F172A</color>
+    <color name="card_dark">#FF1E293B</color>
+    <color name="neon_blue">#FF60A5FA</color>
+    <color name="neon_purple">#FFA78BFA</color>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sourav Admin Panel</string>
+    <string name="admin_login">Admin Login</string>
+    <string name="dashboard">Dashboard</string>
+    <string name="logout">Logout</string>
+</resources>

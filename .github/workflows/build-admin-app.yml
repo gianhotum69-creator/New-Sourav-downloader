@@ -1,0 +1,63 @@
+name: Build Admin App APK
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Make gradlew executable
+        run: chmod +x SouravAdminPanel_AdminApp/gradlew
+
+      - name: Build Debug APK
+        working-directory: SouravAdminPanel_AdminApp
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-app-debug-apk
+          path: SouravAdminPanel_AdminApp/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      # ── Release APK (only on push to main/master, requires signing secrets) ──
+      - name: Build Release APK
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && secrets.KEYSTORE_BASE64 != ''
+        working-directory: SouravAdminPanel_AdminApp
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > ../keystore.jks
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file="$(pwd)/../keystore.jks" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD" \
+            --no-daemon --stacktrace
+
+      - name: Upload Release APK
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && secrets.KEYSTORE_BASE64 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-app-release-apk
+          path: SouravAdminPanel_AdminApp/build/outputs/apk/release/*.apk
+          retention-days: 30

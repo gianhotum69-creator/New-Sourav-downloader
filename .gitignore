@@ -1,0 +1,19 @@
+# Build outputs
+build/
+.gradle/
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+*.iws
+*.ipr
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Keystore (never commit)
+*.jks
+*.keystore
+*.b64
