@@ -72,8 +72,8 @@ data class UserProfile(
 // ─── API Response Models (r-gengpt-api.vercel.app) ───────────────────────────
 
 data class ApiResponse(
-    val status: Boolean?,
-    val code: Int?,
+    val status: String?,
+    val code: String?,
     val meta: Any?,
     val request: Any?,
     val data: ApiVideoData?
@@ -82,7 +82,7 @@ data class ApiResponse(
 data class ApiVideoData(
     val title: String?,
     val thumbnail: String?,
-    val duration: String?,
+    val duration: Int?,
     val url: String?,
     val medias: List<MediaItem>?
 )
