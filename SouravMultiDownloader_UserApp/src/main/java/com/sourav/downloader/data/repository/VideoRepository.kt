@@ -61,20 +61,9 @@ class VideoRepository {
             }
         }
 
-    private fun parseDuration(durationStr: String?): Int {
-        if (durationStr.isNullOrEmpty()) return 0
-        return try {
-            val parts = durationStr.split(":").map { it.trim().toInt() }
-            when (parts.size) {
-                2 -> parts[0] * 60 + parts[1]
-                3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
-                1 -> parts[0]
-                else -> 0
-            }
-        } catch (_: Exception) {
-            durationStr.filter { it.isDigit() }.toIntOrNull() ?: 0
-        }
-    }
+    private fun parseDuration(duration: Int?): Int {
+    return duration ?: 0
+}
 
     private fun formatError(e: Exception): String {
         val msg = e.message ?: "Unknown error"
