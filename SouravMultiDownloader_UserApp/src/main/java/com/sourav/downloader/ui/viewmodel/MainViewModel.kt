@@ -129,6 +129,22 @@ class MainViewModel(
         _uiState.update { it.copy(currentExtractedVideo = null, downloadUrlInput = "", errorMessage = null) }
     }
 
+    /**
+     * Called when the user taps Download.
+     * Clears the preview AND switches to the Downloads tab in a single atomic
+     * state update so Compose never recomposes to the URL-input screen in between.
+     */
+    fun onDownloadStarted() {
+        _uiState.update {
+            it.copy(
+                currentExtractedVideo = null,
+                downloadUrlInput = "",
+                errorMessage = null,
+                selectedTab = 1
+            )
+        }
+    }
+
     // ─── Clipboard Detection ──────────────────────────────────────────────────
 
     fun onClipboardUrlDetected(url: String) {
@@ -249,6 +265,10 @@ class MainViewModel(
 
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun showError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
     }
 
     fun clearSuccess() {

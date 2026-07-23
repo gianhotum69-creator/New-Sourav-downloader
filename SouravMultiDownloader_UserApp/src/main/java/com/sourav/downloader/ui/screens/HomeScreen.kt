@@ -279,9 +279,10 @@ fun HomeTab(
                                 fileType = "video"
                             )
                         )
-                        viewModel.clearExtractedVideo()
-                        // Navigate to Downloads tab so the user can see progress
-                        viewModel.setSelectedTab(1)
+                        // Single atomic update: clear preview + switch to Downloads tab.
+                        // Two separate calls would cause Compose to briefly flash the
+                        // URL-input screen between recompositions ("forced back" effect).
+                        viewModel.onDownloadStarted()
                     }
                 }
             )

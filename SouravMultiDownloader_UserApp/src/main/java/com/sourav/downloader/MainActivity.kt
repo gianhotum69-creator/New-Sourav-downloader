@@ -1,12 +1,15 @@
 package com.sourav.downloader
 
 import android.Manifest
+import android.app.DownloadManager
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,10 +25,6 @@ import com.sourav.downloader.ui.screens.MaintenanceOverlay
 import com.sourav.downloader.ui.screens.PopupDialog
 import com.sourav.downloader.ui.screens.UpdateDialog
 import com.sourav.downloader.ui.viewmodel.MainViewModel
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
-import com.sourav.downloader.data.worker.DownloadWorker
 
 class MainActivity : ComponentActivity() {
 
@@ -34,7 +33,7 @@ class MainActivity : ComponentActivity() {
     // Runtime permission launcher for POST_NOTIFICATIONS (Android 13+)
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* granted or denied – DownloadWorker handles both gracefully */ }
+    ) { /* granted or denied – DownloadManager handles both gracefully */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,17 +60,13 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     uiState = uiState,
                     onStartDownload = { url, fileName, platform ->
-                        startBackgroundDownload(url, fileName, platform)
+                        startDownload(url, fileName, platform)
                     }
                 )
 
-                // Maintenance mode blocks everything
                 MaintenanceOverlay(maintenance = uiState.maintenanceStatus)
-
-                // Force update dialog
                 UpdateDialog(update = uiState.updateLatest)
 
-                // Remote popup notification
                 if (showPopup) {
                     PopupDialog(
                         popup = uiState.popupCurrent,
@@ -79,7 +74,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                // Clipboard URL detected
                 uiState.detectedClipboardUrl?.let { url ->
                     ClipboardDetectionDialog(
                         url = url,
@@ -124,33 +118,40 @@ class MainActivity : ComponentActivity() {
             if (clipboard != null && clipboard.hasPrimaryClip()) {
                 val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
                 val url = extractUrlFromText(text)
-                if (url.isNotEmpty()) {
-                    viewModel.onClipboardUrlDetected(url)
-                }
+                if (url.isNotEmpty()) viewModel.onClipboardUrlDetected(url)
             }
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) {}
     }
 
-    private fun extractUrlFromText(text: String): String {
-        return text.split("\\s+".toRegex())
+    private fun extractUrlFromText(text: String): String =
+        text.split("\\s+".toRegex())
             .firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
             ?: ""
-    }
 
-    private fun startBackgroundDownload(url: String, fileName: String, platform: String) {
-        // Guard: never enqueue a worker with a blank URL – DownloadManager would crash.
+    /**
+     * Enqueues the download directly with Android's DownloadManager.
+     * No WorkManager / foreground service involved — DownloadManager runs in
+     * the system process and shows its own progress notification, so there are
+     * no foreground-service permission issues on any Android version.
+     */
+    private fun startDownload(url: String, fileName: String, platform: String) {
         if (url.isBlank()) return
-
-        val work = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(
-                workDataOf(
-                    DownloadWorker.KEY_URL      to url,
-                    DownloadWorker.KEY_FILENAME to fileName,
-                    DownloadWorker.KEY_PLATFORM to platform
+        try {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setTitle("$platform – $fileName")
+                .setDescription("Downloading via Sourav Multi Downloader")
+                .setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                 )
-            )
-            .build()
-        WorkManager.getInstance(applicationContext).enqueue(work)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+                .addRequestHeader("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
+            dm.enqueue(request)
+        } catch (e: Exception) {
+            // Surface the error back to the UI so the user knows why it failed
+            viewModel.showError("Download failed: ${e.message}")
+        }
     }
 }
