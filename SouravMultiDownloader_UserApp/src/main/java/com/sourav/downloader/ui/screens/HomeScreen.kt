@@ -257,18 +257,32 @@ fun HomeTab(
                         .replace("[^a-zA-Z0-9_\\-]".toRegex(), "_")
                         .take(40)
                     val fileName = "${safeName}_${media.quality ?: "HD"}.$ext"
-                    onStartDownload(media.url ?: "", fileName, uiState.currentExtractedVideo.platform)
-                    viewModel.addToHistory(
-                        DownloadHistoryItem(
-                            title = uiState.currentExtractedVideo.title,
-                            platform = uiState.currentExtractedVideo.platform,
-                            thumbnailUrl = uiState.currentExtractedVideo.thumbnailUrl,
-                            fileSizeMb = 0.0,
-                            filePath = "/storage/emulated/0/Download/$fileName",
-                            fileType = "video"
+                    val mediaUrl = media.url ?: ""
+                    if (mediaUrl.isNotBlank()) {
+                        onStartDownload(mediaUrl, fileName, uiState.currentExtractedVideo.platform)
+                        viewModel.addDownloadTask(
+                            DownloadTask(
+                                fileName = fileName,
+                                url = mediaUrl,
+                                platform = uiState.currentExtractedVideo.platform,
+                                thumbnailUrl = uiState.currentExtractedVideo.thumbnailUrl,
+                                status = DownloadStatus.PENDING
+                            )
                         )
-                    )
-                    viewModel.clearExtractedVideo()
+                        viewModel.addToHistory(
+                            DownloadHistoryItem(
+                                title = uiState.currentExtractedVideo.title,
+                                platform = uiState.currentExtractedVideo.platform,
+                                thumbnailUrl = uiState.currentExtractedVideo.thumbnailUrl,
+                                fileSizeMb = 0.0,
+                                filePath = "/storage/emulated/0/Download/$fileName",
+                                fileType = "video"
+                            )
+                        )
+                        viewModel.clearExtractedVideo()
+                        // Navigate to Downloads tab so the user can see progress
+                        viewModel.setSelectedTab(1)
+                    }
                 }
             )
         } else {
