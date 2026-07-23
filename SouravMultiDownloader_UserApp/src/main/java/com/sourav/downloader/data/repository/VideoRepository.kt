@@ -1,5 +1,7 @@
 package com.sourav.downloader.data.repository
 
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonDeserializer
 import com.sourav.downloader.data.model.ApiResponse
 import com.sourav.downloader.data.model.MediaItem
 import com.sourav.downloader.data.model.VideoMetadata
@@ -21,9 +23,20 @@ interface VercelApiService {
 class VideoRepository {
 
     private val api: VercelApiService by lazy {
+        // Lenient Gson: silently returns null when the API sends a non-numeric
+        // string (e.g. "SUCCESS_CACHED") for a field that is typed as Int/Long.
+        val lenientGson = GsonBuilder()
+            .registerTypeAdapter(Int::class.javaObjectType, JsonDeserializer { json, _, _ ->
+                try { json?.asInt } catch (_: Exception) { null }
+            })
+            .registerTypeAdapter(Long::class.javaObjectType, JsonDeserializer { json, _, _ ->
+                try { json?.asLong } catch (_: Exception) { null }
+            })
+            .create()
+
         Retrofit.Builder()
             .baseUrl("https://r-gengpt-api.vercel.app/")
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(GsonConverterFactory.create(lenientGson))
             .build()
             .create(VercelApiService::class.java)
     }
@@ -61,9 +74,7 @@ class VideoRepository {
             }
         }
 
-    private fun parseDuration(duration: Int?): Int {
-    return duration ?: 0
-}
+    private fun parseDuration(duration: Int?): Int = duration ?: 0
 
     private fun formatError(e: Exception): String {
         val msg = e.message ?: "Unknown error"

@@ -34,16 +34,27 @@ class DownloadWorker(
     }
 
     override suspend fun doWork(): Result {
-        val downloadUrl = inputData.getString(KEY_URL) ?: return Result.failure()
+        val downloadUrl = inputData.getString(KEY_URL)
+            ?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(workDataOf("ERROR" to "Download URL is empty"))
+
         val fileName = inputData.getString(KEY_FILENAME)
             ?: "video_${System.currentTimeMillis()}.mp4"
         val platform = inputData.getString(KEY_PLATFORM) ?: "Social Media"
 
         createNotificationChannel()
-        setForeground(createForegroundInfo("Starting download…"))
+
+        // setForeground() requires POST_NOTIFICATIONS on Android 13+.
+        // Wrap in try-catch so a missing runtime permission doesn't kill the worker.
+        try {
+            setForeground(createForegroundInfo("Starting download…"))
+        } catch (_: Exception) {
+            // Continue without foreground promotion; DownloadManager handles its own notification.
+        }
 
         return try {
-            val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val downloadManager =
+                context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
             val request = DownloadManager.Request(Uri.parse(downloadUrl))
                 .setTitle("$platform – $fileName")
@@ -65,22 +76,24 @@ class DownloadWorker(
                 val query = DownloadManager.Query().setFilterById(downloadId)
                 val cursor = downloadManager.query(query)
                 if (cursor != null && cursor.moveToFirst()) {
-                    val statusCol = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                    val statusCol   = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
                     val downloadedCol = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                    val totalCol = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                    val totalCol    = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
 
-                    val status = if (statusCol >= 0) cursor.getInt(statusCol) else -1
+                    val status     = if (statusCol >= 0)     cursor.getInt(statusCol)  else -1
                     val downloaded = if (downloadedCol >= 0) cursor.getLong(downloadedCol) else 0L
-                    val total = if (totalCol >= 0) cursor.getLong(totalCol) else -1L
+                    val total      = if (totalCol >= 0)      cursor.getLong(totalCol)  else -1L
 
                     when (status) {
                         DownloadManager.STATUS_SUCCESSFUL -> {
                             isCompleted = true
                             setProgress(workDataOf("PROGRESS" to 100))
-                            notificationManager.notify(
-                                NOTIFICATION_ID + 1,
-                                buildNotification("✅ Download complete: $fileName").build()
-                            )
+                            try {
+                                notificationManager.notify(
+                                    NOTIFICATION_ID + 1,
+                                    buildNotification("✅ Download complete: $fileName").build()
+                                )
+                            } catch (_: Exception) { /* notification permission not granted */ }
                         }
                         DownloadManager.STATUS_FAILED -> {
                             failed = true
@@ -92,15 +105,17 @@ class DownloadWorker(
                                 if (progress != lastProgress) {
                                     lastProgress = progress
                                     setProgress(workDataOf("PROGRESS" to progress))
-                                    notificationManager.notify(
-                                        NOTIFICATION_ID,
-                                        buildNotification("Downloading… $progress%")
-                                            .setProgress(100, progress, false).build()
-                                    )
+                                    try {
+                                        notificationManager.notify(
+                                            NOTIFICATION_ID,
+                                            buildNotification("Downloading… $progress%")
+                                                .setProgress(100, progress, false).build()
+                                        )
+                                    } catch (_: Exception) { /* notification permission not granted */ }
                                 }
                             }
                         }
-                        else -> { /* PENDING / PAUSED */ }
+                        else -> { /* PENDING / PAUSED – wait */ }
                     }
                     cursor.close()
                 }

@@ -1,16 +1,21 @@
 package com.sourav.downloader
 
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import com.sourav.downloader.ui.screens.ClipboardDetectionDialog
 import com.sourav.downloader.ui.screens.HomeScreen
 import com.sourav.downloader.ui.screens.MaintenanceOverlay
@@ -26,8 +31,24 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
 
+    // Runtime permission launcher for POST_NOTIFICATIONS (Android 13+)
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* granted or denied – DownloadWorker handles both gracefully */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Request POST_NOTIFICATIONS at startup on Android 13+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(
+                    this, Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
         handleIncomingIntent(intent)
 
         setContent {
@@ -118,10 +139,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startBackgroundDownload(url: String, fileName: String, platform: String) {
+        // Guard: never enqueue a worker with a blank URL – DownloadManager would crash.
+        if (url.isBlank()) return
+
         val work = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setInputData(
                 workDataOf(
-                    DownloadWorker.KEY_URL to url,
+                    DownloadWorker.KEY_URL      to url,
                     DownloadWorker.KEY_FILENAME to fileName,
                     DownloadWorker.KEY_PLATFORM to platform
                 )
